@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 MIN_HISTORY_DAYS = 14
 MIN_HISTORY_MONTHS = 2
+MIN_HISTORY_SOURCES = 2
 MIN_HORIZON_DAYS = 1
 MAX_HORIZON_DAYS = 365
 
@@ -293,6 +294,17 @@ class Forecaster:
                 "Upload statements from at least 2 different months."
             )
 
+        distinct_sources = len({
+            t.source_file for t in expense_txns
+            if t.source_file and t.source_file.strip()
+        })
+        if distinct_sources < MIN_HISTORY_SOURCES:
+            raise ValueError(
+                f"Expense history comes from only {distinct_sources} statement file(s). "
+                f"At least {MIN_HISTORY_SOURCES} distinct statement files are required for "
+                "forecasting. Upload a second bank statement from a different period."
+            )
+
         y = df["y"].values.astype(float)
         point_estimates, std = self._ewma_with_trend(y, horizon_days)
 
@@ -398,6 +410,17 @@ class Forecaster:
                 f"Expense history spans only {distinct_months} calendar month(s). "
                 f"At least {MIN_HISTORY_MONTHS} months are required for forecasting. "
                 "Upload statements from at least 2 different months."
+            )
+
+        distinct_sources = len({
+            t.source_file for t in expense_txns
+            if t.source_file and t.source_file.strip()
+        })
+        if distinct_sources < MIN_HISTORY_SOURCES:
+            raise ValueError(
+                f"Expense history comes from only {distinct_sources} statement file(s). "
+                f"At least {MIN_HISTORY_SOURCES} distinct statement files are required for "
+                "forecasting. Upload a second bank statement from a different period."
             )
 
         y = df["y"].values.astype(float)

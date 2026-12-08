@@ -49,6 +49,8 @@ def _expense_txns(n: int = MIN_HISTORY_DAYS + 2, start: date = date(2026, 1, 20)
     Default start date (2026-01-20) is chosen so that the default n=16 rows
     span Jan 20 – Feb 4 — covering exactly 2 distinct calendar months, which
     satisfies both the 14-day and the 2-month guards in forecast_aggregate().
+    Rows are split across two distinct source files (first half / second
+    half) to satisfy the MIN_HISTORY_SOURCES guard.
     """
     from datetime import timedelta
     return [
@@ -57,7 +59,7 @@ def _expense_txns(n: int = MIN_HISTORY_DAYS + 2, start: date = date(2026, 1, 20)
             merchant="Swiggy",
             amount=500.0 + i,
             category="Dining",
-            source_file="test.csv",
+            source_file="statement-a.csv" if i < n // 2 else "statement-b.csv",
         )
         for i in range(n)
     ]
@@ -302,7 +304,7 @@ class TestTwoMonthRule:
 
     def test_passes_with_exactly_two_months(self, tmp_path):
         """14+ expense days spanning exactly 2 distinct months must succeed."""
-        # 16 days: Jan 20 – Feb 4 → 2 months, 16 days (both guards pass)
+        # 16 days: Jan 20 – Feb 4 → 2 months, 16 days, 2 source files
         from datetime import timedelta
         txns = [
             Transaction(
@@ -310,7 +312,7 @@ class TestTwoMonthRule:
                 merchant="FreshMart",
                 amount=1200.0,
                 category="Groceries",
-                source_file="test.csv",
+                source_file="statement-a.csv" if i < 8 else "statement-b.csv",
             )
             for i in range(16)
         ]

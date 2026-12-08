@@ -353,7 +353,14 @@ def _next_month_forecast(
         except RuntimeError as exc:
             err = str(exc)
             if "422" in err:
-                if "month" in err.lower():
+                if "statement file" in err.lower():
+                    st.info(
+                        "📂 **Forecast unavailable** — upload at least 2 separate bank "
+                        "statement files containing expenses across two or more calendar "
+                        "months and at least 14 distinct expense days. "
+                        "Spending analysis and financial insights remain available above."
+                    )
+                elif "month" in err.lower():
                     st.info(
                         "📅 **Forecast unavailable** — upload at least 2 months of "
                         "transaction history to generate a spending forecast. "

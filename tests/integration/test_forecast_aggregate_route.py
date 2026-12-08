@@ -90,13 +90,17 @@ def _store_with_expenses(tmp_path: Path, n_days: int = MIN_HISTORY_DAYS + 5) -> 
     from domain import Transaction
 
     store = TransactionStore(str(tmp_path / "agg_test.db"))
+    # Use two distinct source files so the source-file guard passes.
+    # First half: source_file="jan.csv", second half: source_file="feb.csv"
+    mid = n_days // 2
     for i in range(n_days):
+        src = "jan.csv" if i < mid else "feb.csv"
         store.insert([Transaction(
             date=date(2026, 1, 20) + timedelta(days=i),
             merchant="Swiggy",
             amount=500.0 + i,
             category="Dining",
-            source_file="test.csv",
+            source_file=src,
         )])
     return store
 
@@ -120,14 +124,15 @@ def _store_with_mixed(tmp_path: Path) -> object:
             category="Other",
             source_file="test.csv",
         )])
-    # Expense rows spanning Jan 20 – Feb (MIN_HISTORY_DAYS+3) → 2 months
+    # Expense rows spanning Jan 20 – Feb (MIN_HISTORY_DAYS+3) → 2 months, 2 sources
     for i in range(MIN_HISTORY_DAYS + 2):
+        src = "jan.csv" if i < 6 else "feb.csv"
         store.insert([Transaction(
             date=date(2026, 1, 20) + timedelta(days=i),
             merchant="FreshMart",
             amount=1200.0 + i,
             category="Groceries",
-            source_file="test.csv",
+            source_file=src,
         )])
     return store
 
@@ -172,19 +177,21 @@ def _store_one_month_only(tmp_path: Path) -> object:
 def _store_two_months(tmp_path: Path) -> object:
     """Store with 16 expense days spanning January + February 2026.
 
-    Passes both the 14-day guard (16 >= 14) and the 2-month rule (Jan + Feb).
+    Passes both the 14-day guard (16 >= 14), the 2-month rule (Jan + Feb),
+    and the 2-source rule (jan.csv + feb.csv).
     """
     from ingestion.transaction_store import TransactionStore
     from domain import Transaction
 
     store = TransactionStore(str(tmp_path / "two_months.db"))
     for i in range(16):
+        src = "jan.csv" if i < 8 else "feb.csv"
         store.insert([Transaction(
             date=date(2026, 1, 20) + timedelta(days=i),
             merchant="FreshMart",
             amount=1200.0 + i,
             category="Groceries",
-            source_file="test.csv",
+            source_file=src,
         )])
     return store
 
@@ -301,8 +308,9 @@ class TestCategoryForecastUnchanged:
         store = TransactionStore(str(tmp_path / "cat_test.db"))
         gen = SyntheticGenerator()
         txns = gen.generate(n=500, seed=42)
-        for t in txns:
-            t.source_file = "synthetic"
+        # Split into two source files so the aggregate source guard passes
+        for i, t in enumerate(txns):
+            t.source_file = "synthetic_a.csv" if i < len(txns) // 2 else "synthetic_b.csv"
         store.insert(txns)
         return _make_client(store)
 
@@ -413,3 +421,64 @@ class TestForecastAggregateTwoMonthRule:
         )
         body = resp.json()
         assert "month" in body["detail"].lower()
+
+
+# ---------------------------------------------------------------------------
+# TEST 7 — source-file guard via HTTP
+# ---------------------------------------------------------------------------
+
+class TestForecastAggregateSourceFileRule:
+    """The new three-condition eligibility: days + months + sources."""
+
+    def _store_one_source_two_months(self, tmp_path):
+        """16 days, 2 months, 1 source → source guard fires."""
+        from ingestion.transaction_store import TransactionStore
+        from domain import Transaction
+        s = TransactionStore(str(tmp_path / "one_src.db"))
+        for i in range(16):
+            s.insert([Transaction(
+                date=date(2026, 1, 20) + timedelta(days=i),
+                merchant="Swiggy", amount=500.0,
+                category="Dining", source_file="jan.csv",
+            )])
+        return s
+
+    def _store_two_sources_two_months(self, tmp_path):
+        """32 days, 2 months, 2 sources → all guards pass."""
+        from ingestion.transaction_store import TransactionStore
+        from domain import Transaction
+        s = TransactionStore(str(tmp_path / "two_src.db"))
+        for i in range(16):
+            s.insert([Transaction(
+                date=date(2026, 1, 20) + timedelta(days=i),
+                merchant="FreshMart", amount=1200.0,
+                category="Groceries", source_file="january.csv",
+            )])
+        for i in range(16):
+            s.insert([Transaction(
+                date=date(2026, 2, 5) + timedelta(days=i),
+                merchant="Zomato", amount=800.0,
+                category="Dining", source_file="february.csv",
+            )])
+        return s
+
+    def test_one_source_returns_422(self, tmp_path):
+        client = _make_client(self._store_one_source_two_months(tmp_path))
+        resp = client.get("/forecast/aggregate/next-month")
+        assert resp.status_code == 422
+
+    def test_one_source_detail_mentions_statement_file(self, tmp_path):
+        client = _make_client(self._store_one_source_two_months(tmp_path))
+        body = client.get("/forecast/aggregate/next-month").json()
+        assert "statement file" in body["detail"].lower()
+
+    def test_two_sources_returns_200(self, tmp_path):
+        client = _make_client(self._store_two_sources_two_months(tmp_path))
+        resp = client.get("/forecast/aggregate/next-month")
+        assert resp.status_code == 200, resp.text
+
+    def test_rolling_aggregate_also_requires_two_sources(self, tmp_path):
+        client = _make_client(self._store_one_source_two_months(tmp_path))
+        resp = client.get("/forecast/aggregate")
+        assert resp.status_code == 422
+        assert "statement file" in resp.json()["detail"].lower()

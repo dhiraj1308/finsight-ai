@@ -1,4 +1,4 @@
-"""Upload page — ingest a CSV or PDF bank statement into FinSight AI."""
+"""Upload page — ingest one or more CSV/PDF bank statements into FinSight AI."""
 from __future__ import annotations
 
 from typing import Any
@@ -18,7 +18,7 @@ def _clear_password_state() -> None:
         st.session_state.pop(key, None)
 
 
-def _show_result(result: dict[str, Any]) -> None:
+def _show_result(result: dict[str, Any], filename: str = "") -> None:
     """Render the ingest response as metric cards with optional warnings.
 
     Displays every field returned by the backend.  Fields not present in the
@@ -36,6 +36,8 @@ def _show_result(result: dict[str, Any]) -> None:
     ----------
     result:
         Parsed ``IngestResponse`` payload from ``APIClient.upload_statement``.
+    filename:
+        Optional filename to include in the banner for multi-file context.
     """
     ingested: int = result.get("ingested", 0)
     skipped: int = result.get("skipped", 0)
@@ -43,18 +45,19 @@ def _show_result(result: dict[str, Any]) -> None:
     anomalies: int | None = result.get("anomalies_detected")
     warnings: list[str] = result.get("warnings", [])
 
+    label = f"**{filename}**" if filename else "Statement"
+
     # ── Status banner ────────────────────────────────────────────────────────
     if ingested > 0:
-        st.success("✅ Statement uploaded successfully.")
+        st.success(f"✅ {label} uploaded successfully.")
     elif skipped > 0:
         st.warning(
-            "⚠️ No new transactions added — all rows already exist in the database."
+            f"⚠️ {label} — no new transactions added (all rows already exist)."
         )
     else:
-        st.warning("⚠️ No transactions found in the file.")
+        st.warning(f"⚠️ {label} — no transactions found in the file.")
 
     # ── Metric cards ─────────────────────────────────────────────────────────
-    # Build only the metric columns that have data
     metrics: list[tuple[str, int]] = [
         ("Transactions Ingested", ingested),
         ("Transactions Skipped", skipped),
@@ -65,8 +68,8 @@ def _show_result(result: dict[str, Any]) -> None:
         metrics.append(("Anomalies Detected", anomalies))
 
     cols = st.columns(len(metrics))
-    for col, (label, value) in zip(cols, metrics):
-        col.metric(label, value)
+    for col, (lbl, value) in zip(cols, metrics):
+        col.metric(lbl, value)
 
     # ── Per-row warnings ──────────────────────────────────────────────────────
     if warnings:
@@ -75,22 +78,46 @@ def _show_result(result: dict[str, Any]) -> None:
                 st.warning(warning)
 
     # ── Call-to-action buttons ────────────────────────────────────────────────
-    # Only shown when the result makes navigation meaningful (ingested or
-    # skipped > 0 means there is data in the store worth exploring).
     if ingested > 0 or skipped > 0:
         st.divider()
         cta_cols = st.columns([1, 1, 2])
-        if cta_cols[0].button("📊 View Transactions", use_container_width=True):
+        if cta_cols[0].button(
+            "📊 View Transactions",
+            use_container_width=True,
+            key=f"cta_txn_{filename}",
+        ):
             navigate_to("Transactions")
-        if cta_cols[1].button("💰 Go to Dashboard", use_container_width=True):
+        if cta_cols[1].button(
+            "💰 Go to Dashboard",
+            use_container_width=True,
+            key=f"cta_dash_{filename}",
+        ):
             navigate_to("Dashboard")
+
+
+def _process_single_file(
+    client: APIClient,
+    raw_bytes: bytes,
+    filename: str,
+    password: str | None = None,
+) -> dict[str, Any] | None:
+    """Upload one file; return the result dict or None on error.
+
+    Password-related errors are NOT caught here — they propagate so the
+    caller can surface the prompt or re-try logic appropriately.
+    """
+    return client.upload_statement(
+        file_bytes=raw_bytes,
+        filename=filename,
+        password=password,
+    )
 
 
 def render(client: APIClient) -> None:
     """Render the Upload Statement page."""
     page_header(
         "📤 Upload Statement",
-        subtitle="Upload bank statements for analysis",
+        subtitle="Upload one or more bank statements for analysis",
     )
 
     pw_prompt_active = st.session_state.get("pw_prompt", False)
@@ -99,41 +126,65 @@ def render(client: APIClient) -> None:
     # BRANCH A: Normal upload (no active password prompt)
     # ------------------------------------------------------------------
     if not pw_prompt_active:
-        uploaded_file = st.file_uploader(
-            "Select a statement file",
+        uploaded_files = st.file_uploader(
+            "Select statement file(s)",
             type=_ACCEPTED_TYPES,
-            help="Accepted formats: CSV, PDF",
+            accept_multiple_files=True,
+            help="Accepted formats: CSV, PDF. Select multiple files to upload "
+                 "statements from different months at once.",
         )
 
-        if uploaded_file is not None:
-            st.caption(f"Selected: **{uploaded_file.name}**")
+        file_count = len(uploaded_files) if uploaded_files else 0
+
+        if file_count == 1:
+            st.caption(f"Selected: **{uploaded_files[0].name}**")
+        elif file_count > 1:
+            st.caption(
+                f"Selected **{file_count} files**: "
+                + ", ".join(f"**{f.name}**" for f in uploaded_files)
+            )
+
+        upload_label = (
+            f"Upload {file_count} file{'s' if file_count != 1 else ''}"
+            if file_count > 1
+            else "Upload"
+        )
 
         if st.button(
-            "Upload",
-            disabled=uploaded_file is None,
+            upload_label,
+            disabled=file_count == 0,
             use_container_width=True,
         ):
-            raw_bytes = bytes(uploaded_file.getbuffer())
-            try:
-                with st.spinner(f"Uploading {uploaded_file.name}…"):
-                    result = client.upload_statement(
-                        file_bytes=raw_bytes,
-                        filename=uploaded_file.name,
-                    )
-                _show_result(result)
-            except PasswordRequiredError:
-                st.session_state["pdf_bytes"] = raw_bytes
-                st.session_state["pdf_name"] = uploaded_file.name
-                st.session_state["pw_prompt"] = True
-                st.session_state["pw_attempts"] = 0
-                st.rerun()
-            except RuntimeError as exc:
-                st.error(f"Upload failed: {exc}")
-            except Exception as exc:  # noqa: BLE001
-                st.exception(exc)
+            # Process each file in order.  Password-protected PDFs in a
+            # multi-file batch are flagged and reported; other files continue.
+            for uf in uploaded_files:
+                raw_bytes = bytes(uf.getbuffer())
+                st.markdown(f"---\n**Processing: {uf.name}**")
+                try:
+                    with st.spinner(f"Uploading {uf.name}…"):
+                        result = _process_single_file(client, raw_bytes, uf.name)
+                    _show_result(result, uf.name)
+                except PasswordRequiredError:
+                    if file_count == 1:
+                        # Single-file path: enter the interactive password flow
+                        st.session_state["pdf_bytes"] = raw_bytes
+                        st.session_state["pdf_name"] = uf.name
+                        st.session_state["pw_prompt"] = True
+                        st.session_state["pw_attempts"] = 0
+                        st.rerun()
+                    else:
+                        # Multi-file path: flag the protected file and continue
+                        st.warning(
+                            f"🔒 **{uf.name}** is password-protected. "
+                            "Upload it separately to provide the decryption password."
+                        )
+                except RuntimeError as exc:
+                    st.error(f"Upload failed for **{uf.name}**: {exc}")
+                except Exception as exc:  # noqa: BLE001
+                    st.exception(exc)
 
     # ------------------------------------------------------------------
-    # BRANCH B: Password prompt active
+    # BRANCH B: Password prompt active (single-file only)
     # ------------------------------------------------------------------
     else:
         pdf_name = st.session_state.get("pdf_name", "your PDF")
@@ -141,8 +192,9 @@ def render(client: APIClient) -> None:
 
         # Keep file uploader visible but disabled
         st.file_uploader(
-            "Select a statement file",
+            "Select statement file(s)",
             type=_ACCEPTED_TYPES,
+            accept_multiple_files=True,
             disabled=True,
             help="Accepted formats: CSV, PDF",
         )
@@ -160,7 +212,7 @@ def render(client: APIClient) -> None:
                             filename=st.session_state["pdf_name"],
                             password=password,
                         )
-                    _show_result(result)
+                    _show_result(result, st.session_state["pdf_name"])
                     _clear_password_state()
                 except PasswordIncorrectError:
                     st.session_state["pw_attempts"] = (

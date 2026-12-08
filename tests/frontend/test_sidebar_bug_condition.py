@@ -107,9 +107,14 @@ class FakeSessionState(dict):
 
 
 # ---------------------------------------------------------------------------
-# Install permanent stubs for streamlit and all view/service dependencies.
+# Install permanent stubs for streamlit and all view dependencies.
 # These stay in sys.modules for the duration of the test session so that
 # frontend.app can be imported and re-used without a real Streamlit server.
+# frontend.services / frontend.services.api are intentionally NOT stubbed:
+# app.py's `from frontend.services.api import APIClient` resolves to the
+# real module (imports only requests/urllib3/stdlib), and stubbing them
+# here poisoned sys.modules for later tests that import the real module
+# (e.g. tests/unit/test_upload_multi_file.py's PasswordRequiredError).
 # ---------------------------------------------------------------------------
 _MODULE_MOCK_ST = MagicMock(name="streamlit_mock")
 _MODULE_MOCK_ST.set_page_config = MagicMock()
@@ -125,8 +130,6 @@ _PERMANENT_STUBS: dict[str, MagicMock] = {
     "frontend.views.settings": MagicMock(),
     "frontend.views.transactions": MagicMock(),
     "frontend.views.upload": MagicMock(),
-    "frontend.services": MagicMock(),
-    "frontend.services.api": MagicMock(),
 }
 
 # Inject stubs permanently (only if not already present so we don't trample

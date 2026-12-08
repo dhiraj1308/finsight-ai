@@ -87,8 +87,11 @@ class FakeSessionState(dict):
 
 
 # ---------------------------------------------------------------------------
-# Install permanent stubs for streamlit and all view/service dependencies.
-# Reuse the same pattern as test_sidebar_bug_condition.py.
+# Install permanent stubs for streamlit and all view dependencies.
+# Reuse the same pattern as test_sidebar_bug_condition.py. As there,
+# frontend.services / frontend.services.api are NOT stubbed: the real
+# module is requests-only and stubbing it poisons sys.modules for later
+# tests importing the real frontend.services.api.
 # ---------------------------------------------------------------------------
 _MODULE_MOCK_ST = MagicMock(name="streamlit_mock")
 _MODULE_MOCK_ST.set_page_config = MagicMock()
@@ -104,8 +107,6 @@ _PERMANENT_STUBS: dict[str, MagicMock] = {
     "frontend.views.settings": MagicMock(),
     "frontend.views.transactions": MagicMock(),
     "frontend.views.upload": MagicMock(),
-    "frontend.services": MagicMock(),
-    "frontend.services.api": MagicMock(),
 }
 
 # Inject stubs (only if not already present — shares session with bug condition test)

@@ -894,3 +894,67 @@ class TestNextMonthForecastMessageBranching:
         mock_st = self._call_forecast(client)
         mock_st.error.assert_called_once()
         mock_st.info.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# TEST GROUP 11 — source-file error message in dashboard
+# ---------------------------------------------------------------------------
+
+class TestNextMonthForecastSourceFileMessage:
+    """Verify the dashboard shows the correct message when the source-file
+    guard is the failing condition."""
+
+    def _make_client_raising(self, error_message: str):
+        client = MagicMock()
+        client.get_forecast_aggregate_next_month.side_effect = RuntimeError(error_message)
+        return client
+
+    def _call_forecast(self, client):
+        for dep in list(sys.modules):
+            if dep.startswith("frontend."):
+                del sys.modules[dep]
+        sys.modules.setdefault("frontend.services.api", MagicMock())
+        sys.modules.setdefault("frontend.utils", MagicMock())
+        mock_st = _make_mock_st()
+        mock_st.spinner.return_value.__enter__ = MagicMock(return_value=None)
+        mock_st.spinner.return_value.__exit__ = MagicMock(return_value=False)
+        with patch.dict(sys.modules, {"streamlit": mock_st}):
+            import frontend.views.dashboard as dash_mod
+        dash_mod.st = mock_st
+        dash_mod._next_month_forecast(client)
+        return mock_st
+
+    def test_source_file_error_shows_two_statement_message(self):
+        """A 422 error mentioning 'statement file' must show the 2-file message."""
+        client = self._make_client_raising(
+            "Backend returned 422: Expense history comes from only 1 statement file(s). "
+            "At least 2 distinct statement files are required."
+        )
+        mock_st = self._call_forecast(client)
+        mock_st.info.assert_called_once()
+        info_text = mock_st.info.call_args[0][0]
+        assert "statement" in info_text.lower() or "file" in info_text.lower(), (
+            f"Expected file-related message, got: {info_text!r}"
+        )
+
+    def test_source_file_error_does_not_use_st_error(self):
+        """Source-file guard failure must use st.info, not st.error."""
+        client = self._make_client_raising(
+            "Backend returned 422: Expense history comes from only 1 statement file(s)."
+        )
+        mock_st = self._call_forecast(client)
+        mock_st.error.assert_not_called()
+
+    def test_source_guard_message_distinct_from_month_message(self):
+        """Source-file 422 and month 422 must produce different messages."""
+        client_src = self._make_client_raising(
+            "Backend returned 422: Expense history comes from only 1 statement file(s)."
+        )
+        client_mo = self._make_client_raising(
+            "Backend returned 422: Expense history spans only 1 calendar month(s)."
+        )
+        mock_src = self._call_forecast(client_src)
+        mock_mo = self._call_forecast(client_mo)
+        text_src = mock_src.info.call_args[0][0]
+        text_mo = mock_mo.info.call_args[0][0]
+        assert text_src != text_mo, "Source-file and month error messages must differ"

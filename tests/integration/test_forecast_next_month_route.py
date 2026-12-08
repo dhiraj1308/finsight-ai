@@ -80,7 +80,8 @@ def _store_two_months(tmp_path, start=date(2026, 1, 20), n=16):
         s.insert([Transaction(
             date=start + timedelta(days=i),
             merchant="FreshMart", amount=1200.0 + i,
-            category="Groceries", source_file="test.csv",
+            category="Groceries",
+            source_file="statement-a.csv" if i < n // 2 else "statement-b.csv",
         )])
     return s
 
@@ -222,8 +223,8 @@ class TestExistingRoutesUnaffected:
         store = TransactionStore(str(tmp_path / "syn.db"))
         gen = SyntheticGenerator()
         txns = gen.generate(n=500, seed=42)
-        for t in txns:
-            t.source_file = "synthetic"
+        for i, t in enumerate(txns):
+            t.source_file = "synthetic-a.csv" if i < len(txns) // 2 else "synthetic-b.csv"
         store.insert(txns)
         return _make_client(store)
 

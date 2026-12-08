@@ -47,14 +47,19 @@ def _store(tmp_path, txns):
 
 
 def _expense_txns(n: int, start: date) -> list[Transaction]:
-    """n consecutive daily expense transactions starting at start."""
+    """n consecutive daily expense transactions starting at start.
+
+    The default n=16 window starting Jan 20 always spans two calendar
+    months. Rows are split across two distinct source files (first half /
+    second half) to satisfy the MIN_HISTORY_SOURCES eligibility guard.
+    """
     return [
         Transaction(
             date=start + timedelta(days=i),
             merchant="Swiggy",
             amount=600.0 + i,
             category="Dining",
-            source_file="test.csv",
+            source_file="statement-a.csv" if i < n // 2 else "statement-b.csv",
         )
         for i in range(n)
     ]
