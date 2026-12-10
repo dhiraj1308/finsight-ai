@@ -38,8 +38,8 @@ def test_optional_vars_use_defaults_when_absent():
             os.environ.pop(key, None)
         from config import get_settings
         settings = get_settings()
-        assert settings.PROPHET_YEARLY_SEASONALITY is True
-        assert settings.PROPHET_WEEKLY_SEASONALITY is True
+        assert not hasattr(settings, "PROPHET_YEARLY_SEASONALITY")
+        assert not hasattr(settings, "PROPHET_WEEKLY_SEASONALITY")
         assert settings.LOG_LEVEL == "INFO"
 
 
@@ -75,7 +75,9 @@ def test_log_level_is_uppercased():
         assert settings.LOG_LEVEL == "DEBUG"
 
 
-def test_seasonality_false_when_set_to_false():
+def test_prophet_attributes_removed():
+    # Prophet was replaced by the pure-NumPy EWMA forecaster; the config
+    # attributes must be gone entirely.
     env = {
         **VALID_ENV,
         "PROPHET_YEARLY_SEASONALITY": "false",
@@ -84,5 +86,5 @@ def test_seasonality_false_when_set_to_false():
     with patch.dict(os.environ, env, clear=False):
         from config import get_settings
         settings = get_settings()
-        assert settings.PROPHET_YEARLY_SEASONALITY is False
-        assert settings.PROPHET_WEEKLY_SEASONALITY is False
+        assert not hasattr(settings, "PROPHET_YEARLY_SEASONALITY")
+        assert not hasattr(settings, "PROPHET_WEEKLY_SEASONALITY")

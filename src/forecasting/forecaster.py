@@ -251,7 +251,11 @@ class Forecaster:
         ------
         ValueError
             If horizon_days is out of range, no expense transactions exist,
-            or fewer than ``MIN_HISTORY_DAYS`` distinct expense days are found.
+            fewer than ``MIN_HISTORY_DAYS`` (14) distinct expense days are
+            found, fewer than ``MIN_HISTORY_MONTHS`` (2) distinct calendar
+            months are spanned, or the eligible expense transactions come
+            from fewer than ``MIN_HISTORY_SOURCES`` (2) distinct statement
+            source files.
         """
         if not (MIN_HORIZON_DAYS <= horizon_days <= MAX_HORIZON_DAYS):
             raise ValueError(
@@ -343,7 +347,8 @@ class Forecaster:
         """Forecast total expense spending for the next complete calendar month.
 
         Applies the same eligibility guards as ``forecast_aggregate`` (14
-        distinct expense days, 2 distinct calendar months), then generates one
+        distinct expense days, 2 distinct calendar months, 2 distinct
+        statement source files), then generates one
         daily prediction for every day in the next calendar month relative to
         *today* (defaults to ``date.today()``).
 
@@ -368,8 +373,11 @@ class Forecaster:
         Raises
         ------
         ValueError
-            If eligibility guards fail (no expenses, < 14 distinct expense
-            days, or < 2 distinct expense months).
+            If eligibility guards fail: no expense transactions exist, fewer
+            than ``MIN_HISTORY_DAYS`` (14) distinct expense days, fewer than
+            ``MIN_HISTORY_MONTHS`` (2) distinct expense calendar months, or
+            fewer than ``MIN_HISTORY_SOURCES`` (2) distinct statement source
+            files represented by eligible expense transactions.
         """
         if today is None:
             today = date.today()

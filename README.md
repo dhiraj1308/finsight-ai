@@ -17,8 +17,8 @@ converse with their own financial data.
 (diagram coming soon — see docs/)
 
 ## Tech Stack
-Python, pandas, scikit-learn, sentence-transformers, ChromaDB, LangChain, Prophet, 
-FastAPI, Streamlit
+Python, pandas, numpy, scikit-learn, sentence-transformers, SQLite, FastAPI,
+Streamlit, Groq (LLM), pdfplumber
 
 ## Roadmap
 - [x] Day 1: Project setup
@@ -35,3 +35,24 @@ python -m venv venv
 source venv/bin/activate  # or venv\Scripts\activate on Windows
 pip install -r requirements.txt
 \`\`\`
+
+## Running
+
+Start the backend API:
+
+\`\`\`bash
+uvicorn src.api.app:app --reload
+\`\`\`
+
+Start the Streamlit dashboard (in a second terminal, with the venv activated):
+
+\`\`\`bash
+streamlit run src/frontend/app.py
+\`\`\`
+
+## Security / deployment note
+
+The API is designed to run locally only and is unauthenticated by design.
+Do not expose it to a public network without adding an authentication layer.
+CORS is restricted to loopback origins by default (see `CORS_ALLOW_ORIGINS`
+in `.env.example`).
