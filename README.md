@@ -26,6 +26,13 @@ The Streamlit application provides the following sections:
 
 ---
 
+## Tech Stack
+
+Python, pandas, numpy, scikit-learn, sentence-transformers, SQLite, FastAPI,
+Streamlit, Groq (LLM), pdfplumber
+
+---
+
 ## System Architecture
 
 ```
@@ -312,25 +319,19 @@ Create a `.env` file based on `.env.example` and add the required configuration 
 
 > Do not commit the `.env` file to GitHub.
 
-### 6. Start the FastAPI Backend
+---
+
+## Running
+
+Start the FastAPI backend:
 
 ```
 uvicorn src.api.app:app --reload
 ```
 
-The backend will run at: `http://127.0.0.1:8000`
+The backend will run at `http://127.0.0.1:8000` (docs: `http://127.0.0.1:8000/docs`).
 
-FastAPI documentation: `http://127.0.0.1:8000/docs`
-
-### 7. Start the Streamlit Frontend
-
-Open another PowerShell terminal in the project directory and activate the virtual environment:
-
-```
-.\venv\Scripts\Activate.ps1
-```
-
-Then run:
+Start the Streamlit dashboard (in a second terminal, with the venv activated):
 
 ```
 streamlit run src/frontend/app.py
@@ -356,10 +357,10 @@ pytest
 pytest tests/unit
 ```
 
-### Run Frontend Tests
+### Run Integration Tests
 
 ```
-pytest tests/frontend
+pytest tests/integration
 ```
 
 ---
@@ -367,6 +368,11 @@ pytest tests/frontend
 ## Security Considerations
 
 Financial information is sensitive. FinSight AI is intended primarily as a local development and experimentation project.
+
+The API is designed to run locally only and is unauthenticated by design.
+Do not expose it to a public network without adding an authentication layer.
+CORS is restricted to loopback origins by default (see `CORS_ALLOW_ORIGINS`
+in `.env.example`).
 
 Users should:
 
@@ -385,8 +391,8 @@ FinSight AI is an actively developed project.
 The current implementation includes:
 
 - Bank statement ingestion
-- CSV and PDF processing
-- Transaction storage
+- CSV and PDF processing (including password-protected PDFs and multi-statement uploads)
+- Transaction storage with deduplication and source-file tracking
 - Automatic transaction categorization
 - Spending analytics
 - Anomaly detection

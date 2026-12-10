@@ -177,3 +177,30 @@ def test_canonical_categories_contains_required_entries():
         "Other", "Uncategorized",
     }
     assert required == CANONICAL_CATEGORIES
+
+
+def test_predict_pipeline_error_logs_warning_and_falls_back(caplog):
+    """When the pipeline raises, predict() must log a WARNING and fall back."""
+    import logging
+
+    cat = Categorizer()
+    cat._is_trained = True
+    mock_pipeline = MagicMock()
+    mock_pipeline.predict_proba.side_effect = RuntimeError("boom: sklearn mismatch")
+    cat._pipeline = mock_pipeline
+
+    txn = _make_transaction("Exploding Merchant", "")
+    with caplog.at_level(logging.WARNING, logger="categorization.categorizer"):
+        result = cat.predict(txn)
+
+    assert result.category == "Other"
+    assert result.needs_review is True
+
+    warnings = [
+        r for r in caplog.records
+        if r.levelno == logging.WARNING and "Exploding Merchant" in r.getMessage()
+    ]
+    assert warnings, (
+        "Expected a WARNING log naming the merchant when the pipeline raises"
+    )
+    assert any("boom: sklearn mismatch" in r.getMessage() for r in warnings)
