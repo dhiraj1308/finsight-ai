@@ -351,13 +351,15 @@ class TestChatSuccessAndError:
         )
 
     # ------------------------------------------------------------------
-    # TEST 8 — agent raises exception → HTTP 500
+    # TEST 8 — agent raises exception → HTTP 500, generic detail, no leak
     # ------------------------------------------------------------------
 
     def test_chat_agent_error_returns_500(self, client):
         """
         When agent.chat() raises an exception the route must convert it
-        to HTTP 500 with detail="Agent error: <message>".
+        to HTTP 500 with a generic detail message. The raw exception text
+        must NOT be exposed to the client (it may contain provider or
+        internal details); it is logged server-side instead.
         """
         from api.app import app
 
@@ -375,6 +377,31 @@ class TestChatSuccessAndError:
         )
         body = response.json()
         assert "detail" in body, "500 response must contain 'detail'"
-        assert "LLM unavailable" in body["detail"], (
-            f"Expected 'LLM unavailable' in detail, got: {body['detail']!r}"
+        assert body["detail"] == "Agent error — please try again.", (
+            f"Expected generic detail, got: {body['detail']!r}"
         )
+        assert "LLM unavailable" not in body["detail"], (
+            "500 detail must not leak the raw exception text"
+        )
+
+    def test_chat_agent_error_does_not_leak_exception_detail(self, client):
+        """
+        Security regression: a secret-bearing exception message from the
+        agent must never reach the HTTP response body.
+        """
+        from api.app import app
+
+        mock_agent = MagicMock()
+        mock_agent.chat.side_effect = RuntimeError("secret-ish detail")
+        app.state.components.agent = mock_agent
+
+        response = client.post(
+            "/chat",
+            json={"message": "How much did I spend?", "session_id": "s1"},
+        )
+
+        assert response.status_code == 500
+        assert "secret-ish" not in response.text, (
+            f"Exception text leaked in response: {response.text}"
+        )
+        assert response.json()["detail"] == "Agent error — please try again."

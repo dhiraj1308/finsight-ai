@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# Uniform 10 MB upload cap for both CSV and PDF paths — mirrors
+# PDFParser.MAX_FILE_SIZE_BYTES, enforced in the router before any
+# parsing or temp-file writing happens.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 
 @router.post("/ingest", response_model=IngestResponse)
 async def ingest(
@@ -34,6 +39,11 @@ async def ingest(
     service = IngestService(store, vector_store, categorizer, anomaly_detector)
 
     content = await file.read()
+
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=422, detail="File exceeds maximum size of 10 MB."
+        )
 
     if filename.endswith(".pdf"):
         transactions, summary = PDFParser().parse_bytes(content, filename, password=password)

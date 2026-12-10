@@ -252,7 +252,7 @@ class FinancialAgent:
             question=question,
         )
         raw = self._call_llm(prompt, max_tokens=1024, json_mode=True).strip()
-        logger.info("[dispatch] raw LLM reply: %r", raw)
+        logger.debug("[dispatch] raw LLM reply: %r", raw)
 
         # Extract the first JSON object from the response
         json_match = re.search(r'\{.*\}', raw, re.DOTALL)
@@ -273,7 +273,7 @@ class FinancialAgent:
             logger.info("[dispatch] tool_name=%r not in registry", tool_name)
             return "none", ""
 
-        logger.info("[dispatch] calling tool=%r args=%r", tool_name, args)
+        logger.debug("[dispatch] calling tool=%r args=%r", tool_name, args)
         try:
             result: str = self._tools[tool_name](**args)
         except TypeError as exc:
@@ -291,7 +291,7 @@ class FinancialAgent:
             logger.error("[dispatch] tool %s error: %s", tool_name, exc, exc_info=True)
             result = f"Error calling tool '{tool_name}'."
 
-        logger.info("[dispatch] tool result: %r", result[:120])
+        logger.debug("[dispatch] tool result: %r", result[:120])
         return tool_name, result
 
     def _synthesize(
@@ -332,7 +332,8 @@ class FinancialAgent:
             return OUT_OF_SCOPE_RESPONSE
 
         question = self._trim(message)
-        logger.info("[chat] session=%s question=%r", session_id, question)
+        logger.info("[chat] session=%s received question", session_id)
+        logger.debug("[chat] session=%s question=%r", session_id, question)
 
         # Build conversation context BEFORE adding the current message so that
         # the current turn is not included in its own context window.
@@ -357,7 +358,7 @@ class FinancialAgent:
             if not answer:
                 answer = tool_result or "I could not retrieve relevant data. Please try rephrasing."
 
-            logger.info("[chat] session=%s answer=%r", session_id, answer[:120])
+            logger.debug("[chat] session=%s answer=%r", session_id, answer[:120])
 
         except Exception as exc:
             logger.error("[chat] error session=%s: %s", session_id, exc, exc_info=True)

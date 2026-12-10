@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +18,32 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# CORS: loopback-only defaults, override via CORS_ALLOW_ORIGINS (comma-separated).
+# The Streamlit frontend calls the backend from Python (requests), not from
+# the browser, so restricting origins cannot break the app's own traffic.
+# ---------------------------------------------------------------------------
+DEFAULT_CORS_ALLOW_ORIGINS = [
+    "http://localhost:8501",
+    "http://127.0.0.1:8501",
+    "http://localhost:3000",
+]
+
+
+def get_cors_allow_origins() -> list[str]:
+    """Return the CORS allow-origins list.
+
+    Reads the comma-separated CORS_ALLOW_ORIGINS environment variable when
+    set; otherwise returns the loopback defaults. Empty entries and
+    whitespace are stripped; a wildcard "*" is never produced here.
+    """
+    raw = os.getenv("CORS_ALLOW_ORIGINS", "")
+    if raw.strip():
+        origins = [o.strip() for o in raw.split(",") if o.strip()]
+        if origins:
+            return origins
+    return list(DEFAULT_CORS_ALLOW_ORIGINS)
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +94,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=get_cors_allow_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )

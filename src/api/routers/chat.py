@@ -43,6 +43,10 @@ async def chat(request: Request, body: ChatRequest):
         logger.error(
             "/chat error for session=%s: %s", body.session_id, exc, exc_info=True
         )
-        raise HTTPException(status_code=500, detail=f"Agent error: {exc}") from exc
+        # Generic client-facing message: never leak the raw exception text
+        # (it may contain provider or internal details).
+        raise HTTPException(
+            status_code=500, detail="Agent error — please try again."
+        ) from exc
 
     return ChatResponse(answer=answer)

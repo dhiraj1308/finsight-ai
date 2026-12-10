@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import logging
+
 import pytest
 
 from agent.agent import FinancialAgent, OUT_OF_SCOPE_RESPONSE
@@ -693,4 +695,63 @@ def test_real_financial_question_dispatches_to_spending_summary():
     )
     assert "could not retrieve" not in result.lower(), (
         f"Unexpected fallback response: {result!r}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Logging-privacy tests — user question/answer content must not be logged
+# at INFO level (content-bearing lines are DEBUG only).
+# ---------------------------------------------------------------------------
+
+
+def test_question_text_not_logged_at_info_level(caplog):
+    """The user's question text must not appear in INFO-level logs."""
+    agent = _make_agent()
+    _stub_llm(
+        agent,
+        dispatch_reply='{"tool": "none", "args": {}}',
+        answer_reply="You spent Rs.10 on unique-secret-groceries.",
+    )
+
+    with caplog.at_level(logging.INFO, logger="agent.agent"):
+        agent.chat(
+            "How much did I spend on unique-secret-groceries?", session_id="log-info-1"
+        )
+
+    assert "unique-secret-groceries" not in caplog.text, (
+        f"Question text leaked into INFO logs: {caplog.text!r}"
+    )
+
+
+def test_question_text_logged_at_debug_level(caplog):
+    """The DEBUG log line still carries the question for troubleshooting."""
+    agent = _make_agent()
+    _stub_llm(
+        agent,
+        dispatch_reply='{"tool": "none", "args": {}}',
+        answer_reply="You spent Rs.10 on unique-secret-groceries.",
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="agent.agent"):
+        agent.chat(
+            "How much did I spend on unique-secret-groceries?", session_id="log-dbg-1"
+        )
+
+    assert "unique-secret-groceries" in caplog.text
+
+
+def test_answer_text_not_logged_at_info_level(caplog):
+    """The assistant answer content must not appear in INFO-level logs."""
+    agent = _make_agent()
+    _stub_llm(
+        agent,
+        dispatch_reply='{"tool": "none", "args": {}}',
+        answer_reply="Confidential answer: Rs.99-secret-amount.",
+    )
+
+    with caplog.at_level(logging.INFO, logger="agent.agent"):
+        agent.chat("How much did I spend on dining?", session_id="log-info-2")
+
+    assert "secret-amount" not in caplog.text, (
+        f"Answer text leaked into INFO logs: {caplog.text!r}"
     )
