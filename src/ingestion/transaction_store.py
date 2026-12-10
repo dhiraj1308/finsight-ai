@@ -87,20 +87,38 @@ class TransactionStore:
         return inserted, skipped
 
     def query_by_date_range(
-        self, start_date: date, end_date: date
+        self,
+        start_date: Optional[date],
+        end_date: Optional[date],
     ) -> list[Transaction]:
-        if start_date > end_date:
+        """Return transactions within [start_date, end_date], inclusive.
+
+        Either bound may be None for an open-ended range: start_date only
+        means "from start_date onward", end_date only means "up to and
+        including end_date".  When both are given, start must not be after
+        end.
+        """
+        if (
+            start_date is not None
+            and end_date is not None
+            and start_date > end_date
+        ):
             raise ValueError(
                 f"start_date ({start_date}) must not be after end_date ({end_date})"
             )
+        conditions: list[str] = []
+        params: list[str] = []
+        if start_date is not None:
+            conditions.append("date >= ?")
+            params.append(start_date.isoformat())
+        if end_date is not None:
+            conditions.append("date <= ?")
+            params.append(end_date.isoformat())
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         with self._get_connection() as conn:
             rows = conn.execute(
-                """
-                SELECT * FROM transactions
-                WHERE date >= ? AND date <= ?
-                ORDER BY date DESC
-                """,
-                (start_date.isoformat(), end_date.isoformat()),
+                f"SELECT * FROM transactions {where} ORDER BY date DESC",
+                params,
             ).fetchall()
         return [self._row_to_transaction(row) for row in rows]
 

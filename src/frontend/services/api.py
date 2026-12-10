@@ -265,9 +265,12 @@ class APIClient:
         """
         Retrieve transactions from the ``/transactions`` endpoint.
 
-        Supply *start_date* and *end_date* together to filter by date range,
-        or *category* to filter by spending category.  With no arguments all
-        stored transactions are returned.
+        Supply *start_date* and/or *end_date* to filter by date range
+        (each bound is optional: *start_date* alone returns transactions
+        from that date onward, *end_date* alone returns transactions up to
+        and including that date), or *category* to filter by spending
+        category.  Bounds and *category* can be combined.  With no
+        arguments all stored transactions are returned.
 
         Parameters
         ----------

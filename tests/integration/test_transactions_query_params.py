@@ -1,10 +1,12 @@
 """Integration tests: GET /transactions query parameters through the real HTTP API.
 
-Exercises the three filtering branches in the /transactions handler:
+Exercises the filtering branches in the /transactions handler:
 
-  1. start_date + end_date  → store.query_by_date_range()
-  2. category               → store.query_by_category()
-  3. neither / one-only     → store.get_all()
+  1. start_date and/or end_date   → store.query_by_date_range()
+     (open-ended: a single bound filters from/on-or-before that date)
+  2. category only                → store.query_by_category()
+  3. dates + category             → date range, then category post-filter
+  4. neither                      → store.get_all()
 
 Also covers error paths:
   - invalid ISO date string  → date.fromisoformat() raises ValueError → HTTP 422
@@ -188,20 +190,13 @@ class TestTransactionsQueryParams:
         assert txns[0]["date"] == "2024-01-10"
 
     # ------------------------------------------------------------------
-    # Test 3 — start_date only (no end_date) → get_all()
+    # Test 3 — start_date only (no end_date) → open-ended lower bound
     # ------------------------------------------------------------------
 
-    def test_start_date_only_returns_all_transactions(self, client):
+    def test_start_date_only_filters_from_start_onward(self, client):
         """
-        GET /transactions?start_date=2024-03-01 (end_date absent).
-
-        DOCUMENTS CURRENT HANDLER BEHAVIOR:
-        The handler condition `if start_date and end_date:` is False when
-        end_date is missing.  The category branch is also False.  The request
-        falls through to store.get_all() and returns all 5 transactions —
-        the start_date value is completely ignored.
-
-        This test documents the behavior; the implementation is not changed.
+        GET /transactions?start_date=2024-03-01 (end_date absent) must
+        return only transactions dated on/after 2024-03-01: T3, T4, T5.
         """
         response = client.get(
             "/transactions",
@@ -210,24 +205,38 @@ class TestTransactionsQueryParams:
 
         assert response.status_code == 200
         txns = response.json()
-        assert len(txns) == _N, (
-            f"Expected all {_N} transactions when only start_date supplied "
-            f"(handler falls through to get_all()), got {len(txns)}"
+        assert len(txns) == 3, (
+            f"Expected 3 transactions on/after 2024-03-01, got {len(txns)}"
+        )
+        merchants = {t["merchant"] for t in txns}
+        assert merchants == {"Store C", "Store D", "Store E"}
+        for t in txns:
+            assert t["date"] >= "2024-03-01", (
+                f"Transaction {t['merchant']} ({t['date']}) predates start_date"
+            )
+
+    def test_start_date_only_includes_boundary_date(self, client):
+        """start_date exactly matching a transaction date includes it."""
+        response = client.get(
+            "/transactions",
+            params={"start_date": "2024-03-20"},
         )
 
+        assert response.status_code == 200
+        txns = response.json()
+        assert len(txns) == 3, (
+            f"Expected T3 (boundary), T4, T5; got {len(txns)}"
+        )
+        assert {t["merchant"] for t in txns} == {"Store C", "Store D", "Store E"}
+
     # ------------------------------------------------------------------
-    # Test 4 — end_date only (no start_date) → get_all()
+    # Test 4 — end_date only (no start_date) → open-ended upper bound
     # ------------------------------------------------------------------
 
-    def test_end_date_only_returns_all_transactions(self, client):
+    def test_end_date_only_filters_up_to_end(self, client):
         """
-        GET /transactions?end_date=2024-03-01 (start_date absent).
-
-        DOCUMENTS CURRENT HANDLER BEHAVIOR:
-        Same fallthrough as the start_date-only case — all 5 transactions
-        are returned via get_all(), regardless of the end_date value.
-
-        This test documents the behavior; the implementation is not changed.
+        GET /transactions?end_date=2024-03-01 (start_date absent) must
+        return only transactions dated on/before 2024-03-01: T1, T2.
         """
         response = client.get(
             "/transactions",
@@ -236,10 +245,94 @@ class TestTransactionsQueryParams:
 
         assert response.status_code == 200
         txns = response.json()
-        assert len(txns) == _N, (
-            f"Expected all {_N} transactions when only end_date supplied "
-            f"(handler falls through to get_all()), got {len(txns)}"
+        assert len(txns) == 2, (
+            f"Expected 2 transactions up to 2024-03-01, got {len(txns)}"
         )
+        merchants = {t["merchant"] for t in txns}
+        assert merchants == {"Store A", "Store B"}
+        for t in txns:
+            assert t["date"] <= "2024-03-01", (
+                f"Transaction {t['merchant']} ({t['date']}) is after end_date"
+            )
+
+    def test_end_date_only_includes_boundary_date(self, client):
+        """end_date exactly matching a transaction date includes it."""
+        response = client.get(
+            "/transactions",
+            params={"end_date": "2024-03-20"},
+        )
+
+        assert response.status_code == 200
+        txns = response.json()
+        assert len(txns) == 3, (
+            f"Expected T1, T2, T3 (boundary); got {len(txns)}"
+        )
+        assert {t["merchant"] for t in txns} == {"Store A", "Store B", "Store C"}
+
+    # ------------------------------------------------------------------
+    # Test 4b — start_date + end_date + category combined
+    # ------------------------------------------------------------------
+
+    def test_date_range_with_category_filters_both(self, client):
+        """
+        GET /transactions?start_date=2024-01-01&end_date=2024-04-30
+        &category=Groceries must return only Groceries rows within the
+        range: T1 (2024-01-10) and T3 (2024-03-20).  T2 (Dining, Feb 15)
+        and T4 (Transport, Apr 25) are in range but wrong category; T5
+        (Dining) is out of range.
+        """
+        response = client.get(
+            "/transactions",
+            params={
+                "start_date": "2024-01-01",
+                "end_date": "2024-04-30",
+                "category": "Groceries",
+            },
+        )
+
+        assert response.status_code == 200
+        txns = response.json()
+        assert len(txns) == 2, (
+            f"Expected 2 Groceries transactions in range, got {len(txns)}"
+        )
+        assert {t["merchant"] for t in txns} == {"Store A", "Store C"}
+        assert all(t["category"] == "Groceries" for t in txns)
+
+    def test_date_range_with_category_case_insensitive(self, client):
+        """Same combined query with lowercase category string must match."""
+        response = client.get(
+            "/transactions",
+            params={
+                "start_date": "2024-01-01",
+                "end_date": "2024-04-30",
+                "category": "groceries",
+            },
+        )
+
+        assert response.status_code == 200
+        txns = response.json()
+        assert len(txns) == 2, (
+            f"Expected 2 groceries (case-insensitive), got {len(txns)}"
+        )
+        assert {t["merchant"] for t in txns} == {"Store A", "Store C"}
+
+    def test_start_date_with_category_filters_both(self, client):
+        """
+        start_date only + category must combine: start_date=2024-02-01
+        with category=Dining returns T2 (2024-02-15) and T5 (2024-05-30).
+        """
+        response = client.get(
+            "/transactions",
+            params={"start_date": "2024-02-01", "category": "Dining"},
+        )
+
+        assert response.status_code == 200
+        txns = response.json()
+        assert len(txns) == 2, (
+            f"Expected 2 Dining transactions on/after 2024-02-01, got {len(txns)}"
+        )
+        assert {t["merchant"] for t in txns} == {"Store B", "Store E"}
+        assert all(t["category"] == "Dining" for t in txns)
 
     # ------------------------------------------------------------------
     # Test 5 — category filter
