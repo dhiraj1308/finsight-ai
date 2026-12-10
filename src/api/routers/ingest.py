@@ -38,12 +38,35 @@ async def ingest(
     store, vector_store, categorizer, anomaly_detector, _ = get_components(request)
     service = IngestService(store, vector_store, categorizer, anomaly_detector)
 
-    content = await file.read()
-
-    if len(content) > MAX_UPLOAD_BYTES:
+    # Reject oversized uploads *before* buffering the full body.
+    # A declared Content-Length lets us bail out without reading anything
+    # (with a small allowance for multipart framing overhead); for chunked
+    # requests with no Content-Length the body is read in bounded 1 MB
+    # chunks and aborted as soon as the cap is exceeded, so at most
+    # MAX_UPLOAD_BYTES + 1 MB is ever held in memory.
+    declared_length = request.headers.get("content-length")
+    if (
+        declared_length is not None
+        and declared_length.isdigit()
+        and int(declared_length) > MAX_UPLOAD_BYTES + 64 * 1024
+    ):
         raise HTTPException(
             status_code=422, detail="File exceeds maximum size of 10 MB."
         )
+
+    chunks: list[bytes] = []
+    buffered = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        buffered += len(chunk)
+        if buffered > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=422, detail="File exceeds maximum size of 10 MB."
+            )
+        chunks.append(chunk)
+    content = b"".join(chunks)
 
     if filename.endswith(".pdf"):
         transactions, summary = PDFParser().parse_bytes(content, filename, password=password)

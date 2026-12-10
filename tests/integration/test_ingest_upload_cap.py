@@ -95,3 +95,37 @@ class TestIngestUploadCap:
         assert "maximum size" in response.json()["detail"], (
             f"Expected size message in detail, got: {response.json()['detail']!r}"
         )
+
+    def test_oversized_chunked_stream_returns_422(self, client):
+        """A chunked upload (no Content-Length) over 10 MB must also 422.
+
+        Streams the multipart body in 64 KB chunks so httpx uses chunked
+        transfer encoding and no Content-Length header is sent: the cap
+        must then be enforced by the bounded read, not the header check.
+        """
+        boundary = "finsighttestboundary"
+        payload = b"%PDF-1.4\n" + b"a" * (MAX_UPLOAD_BYTES + 1)
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="big.pdf"\r\n'
+            "Content-Type: application/pdf\r\n\r\n"
+        ).encode() + payload + f"\r\n--{boundary}--\r\n".encode()
+
+        def chunks():
+            for i in range(0, len(body), 64 * 1024):
+                yield body[i : i + 64 * 1024]
+
+        response = client.post(
+            "/ingest",
+            content=chunks(),
+            headers={
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+        )
+
+        assert response.status_code == 422, (
+            f"Expected 422 for oversized streamed PDF, got {response.status_code}: {response.text}"
+        )
+        assert "maximum size" in response.json()["detail"], (
+            f"Expected size message in detail, got: {response.json()['detail']!r}"
+        )
