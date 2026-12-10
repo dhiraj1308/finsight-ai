@@ -60,6 +60,12 @@ class VectorStore:
                 with open(self._metadata_path, "r", encoding="utf-8") as f:
                     self._metadata = json.load(f)
             except Exception as e:
+                logger.warning(
+                    "VectorStore._load failed for persist dir %s — starting empty: %s",
+                    self._persist_dir,
+                    e,
+                    exc_info=True,
+                )
                 self._embeddings = None
                 self._metadata = []
 

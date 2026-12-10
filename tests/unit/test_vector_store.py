@@ -326,3 +326,33 @@ def test_incremental_index_search_still_finds_all_transactions(tmp_path):
         "Transactions from both batches must remain searchable after "
         "incremental indexing."
     )
+
+
+# ---------------------------------------------------------------------------
+# Corrupt persistence tests
+# ---------------------------------------------------------------------------
+
+def test_load_failure_logs_warning_and_starts_empty(tmp_path, caplog):
+    """A corrupt .npy must log a WARNING naming the persist dir and start empty."""
+    import json
+    import logging
+
+    persist_dir = tmp_path
+    (persist_dir / "vector_store.npy").write_bytes(b"not a real npy file")
+    (persist_dir / "vector_store_metadata.json").write_text(
+        json.dumps([{"transaction_id": 1}]), encoding="utf-8"
+    )
+
+    with caplog.at_level(logging.WARNING, logger="api.vector_store"):
+        vs = VectorStore(persist_dir=str(persist_dir), embedding_model_name="dummy")
+
+    assert vs.count == 0
+
+    warnings = [
+        r for r in caplog.records
+        if r.levelno == logging.WARNING and "_load failed" in r.getMessage()
+    ]
+    assert warnings, (
+        "Expected a WARNING log naming the load failure when files are corrupt"
+    )
+    assert any(str(persist_dir) in r.getMessage() for r in warnings)

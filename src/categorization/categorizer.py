@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Optional
 
@@ -30,6 +31,8 @@ CANONICAL_CATEGORIES = frozenset(
 )
 
 CONFIDENCE_THRESHOLD = 0.60
+
+logger = logging.getLogger(__name__)
 
 
 class Categorizer:
@@ -130,7 +133,13 @@ class Categorizer:
                 transaction.category = predicted_category
                 transaction.needs_review = False
 
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Categorizer.predict failed for merchant=%r: %s",
+                transaction.merchant,
+                exc,
+                exc_info=True,
+            )
             transaction.category = "Other"
             transaction.needs_review = True
 
