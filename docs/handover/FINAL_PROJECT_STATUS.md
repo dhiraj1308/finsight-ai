@@ -113,11 +113,12 @@ pure-NumPy EWMA + linear-trend algorithm).
 ## 6. Git / PR #1 status
 
 - Remote `origin` → `github.com/dhiraj1308/finsight-ai`; default branch `master`
-  (`origin/master` @ `4644562` at time of writing).
-- **PR #1** — open, head `feature/streamlit-dashboard` @ `42436d7` (will
-  include the docs commit once pushed), base `master`. No comments; no CI
-  checks configured. **Merge status: pending — merge to `master` is authorized
-  and is performed by the orchestrator**, not in this step.
+  (`origin/master` @ `26ec6c1`, the PR #1 merge commit).
+- **PR #1** — **MERGED** into `master` on 2026-12-11 (merge commit
+  `26ec6c1e1d42779a766d826f2d853d1316218986`, "Merge PR #1: FinSight AI full
+  feature set with repair and hardening pass"). Head branch
+  `feature/streamlit-dashboard` @ `9e49345` (including the README merge-conflict
+  resolution) is fully contained in `master`.
 
 See `GIT_AND_GITHUB_HISTORY.md` for the full commit chain.
 
@@ -141,7 +142,6 @@ See `GIT_AND_GITHUB_HISTORY.md` for the full commit chain.
 
 ## 8. Remaining work
 
-- Merge PR #1 into `master` (orchestrator) and verify the final GitHub state.
 - Retrain the categorizer under the pinned sklearn 1.4.0.
 - Live-LLM verification (set `LLM_API_KEY`, smoke-test the chatbot).
 - Optional: GitHub Actions CI, deployment packaging (see

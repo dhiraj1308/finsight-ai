@@ -61,23 +61,26 @@ was **rebuilt locally before anything was pushed**, so:
 ## 5. PR #1
 
 - URL: `https://github.com/dhiraj1308/finsight-ai/pull/1`
-- State: **open**. Head: `feature/streamlit-dashboard` (will include the
-  docs commit). Base: `master`.
+- State: **MERGED** (2026-12-11). Head: `feature/streamlit-dashboard` @
+  `9e49345`. Base: `master`. Merge commit:
+  `26ec6c1e1d42779a766d826f2d853d1316218986` ("Merge PR #1: FinSight AI full
+  feature set with repair and hardening pass").
+- Before merging, the PR was updated with an accurate title/description, a
+  README merge conflict against `master` (commit `4644562`) was resolved in
+  `9e49345` (combined setup, running, and security sections), the full suite
+  re-run (555 passed / 0 failed), and mergeability re-verified as clean.
 - Comments: **none** (no review comments or requested changes).
 - CI checks: **none configured** — no workflows exist on the repository,
   so there are no status checks to wait for; the local 555-test suite is
   the verification basis.
-- Merge status: **pending — merge to `master` is authorized, performed by
-  the orchestrator** (not as part of the documentation step that wrote this
-  file). Merge conditions satisfied: full suite green, security findings
-  closed or accepted-as-design, no unresolved critical data-integrity
-  issues, diff audited for secrets/artifacts.
 
 ## 6. Final master state
 
-- `origin/master` @ `4644562` at the time of writing (unless the orchestrator
-  has merged PR #1 since — re-check with
-  `git ls-remote origin master` / the GitHub PR page before relying on it).
+- `origin/master` @ `26ec6c1` (PR #1 merge commit). Verified via
+  `git ls-remote` and `git merge-base --is-ancestor` that the feature
+  branch tip `9e49345` is fully contained in `master`.
+- Final push to the feature branch before merge: `a06dfff..9e49345`.
+- Local `master` fast-forwarded to `26ec6c1` after the merge.
 - After the merge, verify: `git fetch origin`, `git log origin/master -1`,
   PR #1 shows "Merged".
 

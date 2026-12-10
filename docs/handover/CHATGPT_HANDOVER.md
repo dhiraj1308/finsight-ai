@@ -130,20 +130,25 @@ not already skipped before, except the pre-existing production-model skip).
 
 ## 8. GitHub branch / merge state
 
-- `origin/feature/streamlit-dashboard` = feature HEAD (docs commit).
-- `origin/master` @ `4644562` (pre-merge).
-- **PR #1** (`https://github.com/dhiraj1308/finsight-ai/pull/1`): open, head
-  `feature/streamlit-dashboard` → base `master`, no comments, **no CI checks
-  configured** (so there is nothing to wait for beyond the local suite),
-  merge authorized and pending — performed by the orchestrator.
+- `origin/feature/streamlit-dashboard` @ `9e49345` (post-merge, kept in sync).
+- `origin/master` @ `26ec6c1` — the PR #1 merge commit.
+- **PR #1** (`https://github.com/dhiraj1308/finsight-ai/pull/1`): **MERGED**
+  into `master` (2026-12-11). Merge commit
+  `26ec6c1e1d42779a766d826f2d853d1316218986` ("Merge PR #1: FinSight AI full
+  feature set with repair and hardening pass"). Verified via
+  `git merge-base --is-ancestor` that feature tip `9e49345` is contained in
+  `master`. No CI checks were configured on the repository; the local
+  555-test suite was the verification basis.
 
 ## 9. Exact remaining tasks
 
-1. **Merge PR #1 into `master`** after confirming checks/conditions (the
-   local 555-test suite is the evidence; no remote CI exists).
-2. **Verify master**: `git fetch origin`, confirm `origin/master` equals the
-   feature tip and PR #1 shows Merged.
+1. ~~Merge PR #1 into `master`~~ — **done** (see above).
+2. ~~Verify master~~ — **done**: `origin/master` @ `26ec6c1` contains the
+   feature tip; PR #1 shows MERGED.
 3. Optional: add GitHub Actions CI (pytest on push).
+4. Optional: production deployment packaging; live LLM (Groq) verification
+   with a real `LLM_API_KEY`; retrain/re-pickle `categorizer.joblib` under the
+   installed sklearn version.
 4. Optional: deployment packaging.
 5. Live-LLM verification (set `LLM_API_KEY`, smoke-test the chatbot).
 6. Retrain the categorizer under sklearn 1.4.0.

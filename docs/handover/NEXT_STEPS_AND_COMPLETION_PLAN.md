@@ -21,28 +21,24 @@ Branch: `feature/streamlit-dashboard` @ `42436d7` (+ docs commit) · 555/555 tes
 - Tests: 555 passed / 0 failed (baseline 537).
 
 ### Partially complete
-- **Handover / PR merge in progress** — the six final handover documents
-  (this set) are committed and pushed; PR #1 merge is authorized but not yet
-  performed.
+- None — the PR #1 merge into `master` is now **done** (2026-12-11, merge
+  commit `26ec6c1`); all six handover documents are merged along with it.
 
 ### Incomplete / remaining
-1. **PR #1 merge into `master`** (orchestrator) + verification of the final
-   GitHub state.
-2. **Optional CI** — no GitHub Actions workflows exist.
-3. **Deployment packaging** — no container/installer; run-from-venv only.
-4. **Live LLM verification** — Groq calls never exercised against the real
+1. **Optional CI** — no GitHub Actions workflows exist.
+2. **Deployment packaging** — no container/installer; run-from-venv only.
+3. **Live LLM verification** — Groq calls never exercised against the real
    API.
 
 ## 2. Prioritized next tasks
 
 | # | Task | Why | Effort |
 |---|---|---|---|
-| 1 | Merge PR #1 into `master`, verify `git ls-remote origin master` and the PR shows Merged | Closes the repair objective | minutes |
-| 2 | Set `LLM_API_KEY` (Groq key) in `.env` and smoke-test 5–10 real chatbot questions (tool dispatch, retrieval, out-of-scope) | The only unverified user-facing feature | ~30 min |
-| 3 | Retrain the categorizer under the pinned sklearn 1.4.0 (`python -m scripts/train_categorizer` path or the training script; re-run `tests/unit/test_categorizer.py`) | The shipped model is version-mismatched and trained on synthetic merchants | ~1 h |
-| 4 | Ingest one real statement per bank of interest; confirm extraction, dedup, source tracking | Real-PDF layouts unverified | ~1 h |
-| 5 | Add minimal GitHub Actions CI (venv, `pip install -r requirements.txt`, `pytest`) | The 555-test suite currently runs only locally | ~2 h |
-| 6 | Deployment packaging (requirements pinning already done; optionally a Dockerfile or a run script) | Delivery polish | optional |
+| 1 | Set `LLM_API_KEY` (Groq key) in `.env` and smoke-test 5–10 real chatbot questions (tool dispatch, retrieval, out-of-scope) | The only unverified user-facing feature | ~30 min |
+| 2 | Retrain the categorizer under the pinned sklearn 1.4.0 (`python -m scripts.train_categorizer` path or the training script; re-run `tests/unit/test_categorizer.py`) | The shipped model is version-mismatched and trained on synthetic merchants | ~1 h |
+| 3 | Ingest one real statement per bank of interest; confirm extraction, dedup, source tracking | Real-PDF layouts unverified | ~1 h |
+| 4 | Add minimal GitHub Actions CI (venv, `pip install -r requirements.txt`, `pytest`) | The 555-test suite currently runs only locally | ~2 h |
+| 5 | Deployment packaging (requirements pinning already done; optionally a Dockerfile or a run script) | Delivery polish | optional |
 
 ## 3. Required credentials
 
